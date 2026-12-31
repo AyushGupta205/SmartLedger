@@ -83,6 +83,10 @@ def test_customer_validation(client):
     assert bad_phone.status_code == 422
     assert "phone" in bad_phone.json()["detail"].lower()
 
+    symbol_only_phone = test_client.post("/customers", json={"name": "Test", "phone": "-----"})
+    assert symbol_only_phone.status_code == 422
+    assert "digits" in symbol_only_phone.json()["detail"].lower()
+
 
 def test_credit_partial_and_full_payments_and_balances(client):
     test_client, _ = client
@@ -330,4 +334,38 @@ def test_multiple_customers_independent_and_search_safe(client):
 
     # Table remains intact
     assert len(test_client.get("/customers").json()) == 2
+
+
+def test_cors_disallows_credentials_and_allows_local_origin(client):
+    test_client, _ = client
+    resp = test_client.options(
+        "/customers",
+        headers={
+            "Origin": "http://localhost:5173",
+            "Access-Control-Request-Method": "POST",
+        },
+    )
+    assert resp.status_code == 200
+    assert resp.headers.get("access-control-allow-origin") == "http://localhost:5173"
+    assert resp.headers.get("access-control-allow-credentials") is None
+
+
+def test_note_sanitization_and_length_validation(client):
+    test_client, _ = client
+    cid = test_client.post("/customers", json={"name": "Note Test"}).json()["id"]
+
+    # Whitespace-only note normalizes to None
+    t_blank = test_client.post(
+        f"/customers/{cid}/transactions",
+        json={"transaction_type": "CREDIT", "amount": "50.00", "note": "   "},
+    )
+    assert t_blank.status_code == 201
+    assert t_blank.json()["note"] is None
+
+    # Note longer than 250 characters is rejected
+    t_long = test_client.post(
+        f"/customers/{cid}/transactions",
+        json={"transaction_type": "CREDIT", "amount": "10.00", "note": "x" * 251},
+    )
+    assert t_long.status_code == 422
 

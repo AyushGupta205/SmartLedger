@@ -111,6 +111,7 @@ export default function App() {
   const [entryForm, setEntryForm] = useState({ transaction_type: 'CREDIT', amount: '', note: '' })
 
   const toastTimer = useRef(null)
+  const ledgerReqId = useRef(0)
   const showToast = useCallback((message) => {
     setToast(message)
     if (toastTimer.current) clearTimeout(toastTimer.current)
@@ -129,15 +130,22 @@ export default function App() {
   )
 
   const loadLedger = useCallback(async (customerId) => {
+    const reqId = ++ledgerReqId.current
     setLedgerLoading(true)
     try {
       const txList = await request(`/customers/${customerId}/transactions`)
-      setTransactions(txList)
+      if (reqId === ledgerReqId.current) {
+        setTransactions(txList)
+      }
     } catch (err) {
-      setError(err.message)
-      setTransactions([])
+      if (reqId === ledgerReqId.current) {
+        setError(err.message)
+        setTransactions([])
+      }
     } finally {
-      setLedgerLoading(false)
+      if (reqId === ledgerReqId.current) {
+        setLedgerLoading(false)
+      }
     }
   }, [])
 
@@ -160,7 +168,11 @@ export default function App() {
       if (idToLoad && people.some(p => p.id === idToLoad)) {
         setSelectedId(idToLoad)
         await loadLedger(idToLoad)
-      } else if (idToLoad && !people.some(p => p.id === idToLoad)) {
+      } else if (people.length > 0) {
+        const fallbackId = people[0].id
+        setSelectedId(fallbackId)
+        await loadLedger(fallbackId)
+      } else {
         setSelectedId(null)
         setTransactions([])
       }
@@ -205,8 +217,8 @@ export default function App() {
       setFormError('Please enter a customer name.')
       return
     }
-    if (cleanPhone && !/^[+\d\s\-()]{5,30}$/.test(cleanPhone)) {
-      setFormError('Phone number should be 5–30 characters using digits, spaces, +, -, or parentheses.')
+    if (cleanPhone && (!/^[+\d\s\-()]{5,30}$/.test(cleanPhone) || (cleanPhone.match(/\d/g) || []).length < 5)) {
+      setFormError('Phone number should be 5–30 characters with at least 5 digits, using only digits, spaces, +, -, or parentheses.')
       return
     }
 
@@ -290,15 +302,15 @@ export default function App() {
         c.name.toLowerCase().includes(q) ||
         (c.phone || '').toLowerCase().includes(q)
       if (!matchesSearch) return false
-      const bal = Number(c.balance || 0)
-      if (balanceFilter === 'owing') return bal > 0
-      if (balanceFilter === 'settled') return bal <= 0
+      const balPaise = toPaise(c.balance) ?? 0
+      if (balanceFilter === 'owing') return balPaise > 0
+      if (balanceFilter === 'settled') return balPaise <= 0
       return true
     })
   }, [customers, search, balanceFilter])
 
   const owingCount = useMemo(
-    () => customers.filter(c => Number(c.balance || 0) > 0).length,
+    () => customers.filter(c => (toPaise(c.balance) ?? 0) > 0).length,
     [customers]
   )
 
@@ -534,7 +546,7 @@ export default function App() {
                 </div>
               ) : (
                 filteredCustomers.map(customer => {
-                  const hasDue = Number(customer.balance || 0) > 0
+                  const hasDue = (toPaise(customer.balance) ?? 0) > 0
                   return (
                     <button
                       type="button"
@@ -778,6 +790,7 @@ export default function App() {
       {showCustomer && (
         <Modal
           title="Add customer"
+          disabled={busy}
           close={() => {
             setShowCustomer(false)
             setFormError('')
@@ -839,6 +852,7 @@ export default function App() {
               ? `Add credit · ${selected.name}`
               : `Record payment · ${selected.name}`
           }
+          disabled={busy}
           close={() => {
             setShowEntry(false)
             setFormError('')
@@ -998,14 +1012,20 @@ function Stat({ icon, label, value, tone, note }) {
   )
 }
 
-function Modal({ title, close, children }) {
+function Modal({ title, close, disabled = false, children }) {
   useEffect(() => {
+    const previouslyFocused = document.activeElement
     const onKeyDown = e => {
-      if (e.key === 'Escape') close()
+      if (e.key === 'Escape' && !disabled) close()
     }
     window.addEventListener('keydown', onKeyDown)
-    return () => window.removeEventListener('keydown', onKeyDown)
-  }, [close])
+    return () => {
+      window.removeEventListener('keydown', onKeyDown)
+      if (previouslyFocused && typeof previouslyFocused.focus === 'function') {
+        previouslyFocused.focus()
+      }
+    }
+  }, [close, disabled])
 
   return (
     <div
@@ -1013,12 +1033,18 @@ function Modal({ title, close, children }) {
       role="dialog"
       aria-modal="true"
       aria-label={title}
-      onMouseDown={e => e.target === e.currentTarget && close()}
+      onMouseDown={e => e.target === e.currentTarget && !disabled && close()}
     >
       <div className="modal">
         <div className="modal-head">
           <h2>{title}</h2>
-          <button type="button" className="icon-button" onClick={close} aria-label="Close modal">
+          <button
+            type="button"
+            className="icon-button"
+            onClick={close}
+            disabled={disabled}
+            aria-label="Close modal"
+          >
             <X size={18} />
           </button>
         </div>

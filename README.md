@@ -2,6 +2,16 @@
 
 SmartLedger is a small-business credit and payment tracking application built with React, Vite, FastAPI, SQLAlchemy, and SQLite.
 
+## Application Demo
+
+![SmartLedger Dashboard](screenshots/smartledger-dashboard.png)
+
+The **Payment overview** workspace brings together:
+- **Dashboard metrics:** Real-time totals for outstanding balance, collected payments, credit given, and total customers.
+- **Customer management:** Searchable directory with **All**, **Due**, and **Settled** filters and automatic selection of the first available customer.
+- **Credit recording & payment tracking:** Dedicated **Add credit** and **Record payment** actions with exact balance breakdowns, a **Settled** / **Balance due** badge, and a clear manual-recording notice.
+- **Transaction history:** Newest-first ledger entries showing transaction type, timestamp, note, and fixed two-decimal INR amounts.
+
 ## Problem Addressed
 
 Many small retail shops, service providers, and local businesses track customer credit (*udhaar*) and partial repayments in paper notebooks or scattered chat messages. Paper ledgers make it hard to calculate exact outstanding balances, quickly see who still owes money, or prevent accidental overpayments.
@@ -252,13 +262,13 @@ pytest backend -v
 Latest result (Python 3.13.1, pytest 8.4.2):
 
 ```text
-10 passed in 22.83s
+12 passed in 6.58s
 ```
 
 Tests covered in `backend/tests/test_api.py`:
 - `test_health` — API health check
 - `test_create_and_list_customers_with_search` — creation, whitespace normalization, listing, and name/phone search
-- `test_customer_validation` — blank name and invalid phone rejection
+- `test_customer_validation` — blank name, invalid phone, and symbol-only phone rejection
 - `test_credit_partial_and_full_payments_and_balances` — exact decimal arithmetic (`0.10 + 0.20 = 0.30`), partial/full payments, and newest-first history
 - `test_overpayment_prevention` — blocking payments against zero or insufficient balances
 - `test_invalid_customer_ids_and_amounts` — `404`/`422` handling for invalid IDs, amounts, and transaction types
@@ -266,6 +276,8 @@ Tests covered in `backend/tests/test_api.py`:
 - `test_sqlite_check_and_foreign_key_constraints` — `PRAGMA foreign_keys=ON` and `CHECK` constraint enforcement
 - `test_concurrent_full_payments_prevent_overpayment` — 5 simultaneous full-payment requests result in exactly 1× `201`, 4× `400`, and final balance `0.00`
 - `test_multiple_customers_independent_and_search_safe` — independent balances and SQL-injection / LIKE-wildcard-safe search
+- `test_cors_disallows_credentials_and_allows_local_origin` — CORS preflight allows local origin without `Access-Control-Allow-Credentials`
+- `test_note_sanitization_and_length_validation` — whitespace-only note normalization to `null` and >250-character rejection
 
 ### Frontend Production Build
 
@@ -281,8 +293,8 @@ Latest result (Vite v6.4.6):
 ✓ 1577 modules transformed.
 dist/index.html                   0.62 kB │ gzip:  0.36 kB
 dist/assets/index-C0-wAS3j.css   16.62 kB │ gzip:  4.23 kB
-dist/assets/index-C277dx7l.js   171.49 kB │ gzip: 53.62 kB
-✓ built in 9.30s
+dist/assets/index-8EXx9-c9.js   171.76 kB │ gzip: 53.71 kB
+✓ built in 5.46s
 ```
 
 ## Known Limitations

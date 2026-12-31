@@ -39,9 +39,9 @@ class CustomerCreate(BaseModel):
         value = value.strip()
         if not value:
             return None
-        if not PHONE_PATTERN.match(value):
+        if not PHONE_PATTERN.match(value) or sum(ch.isdigit() for ch in value) < 5:
             raise ValueError(
-                "Phone number must be 5-30 characters and contain only digits, spaces, +, -, or parentheses"
+                "Phone number must be 5-30 characters, contain at least 5 digits, and use only digits, spaces, +, -, or parentheses"
             )
         return value
 
